@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Генератор соглашений — финальная версия (исправлена вёрстка)</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+            background: linear-gradient(135deg, #f0f4fa 0%, #e2e8f0 100%);
+            min-height: 100vh;
+            padding: 2rem 1rem;
+        }
+        .container { max-width: 1000px; margin: 0 auto; }
+        .card {
+            background: white;
+            border-radius: 32px;
+            box-shadow: 0 20px 35px -12px rgba(0, 0, 0, 0.1);
+            padding: 2rem;
+            margin-bottom: 2rem;
+        }
+        h1 {
+            font-size: 1.8rem;
+            font-weight: 600;
+            background: linear-gradient(135deg, #1e2a3a, #0f172a);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            margin-bottom: 0.5rem;
+        }
+        .dropzone {
+            border: 2px dashed #94a3b8;
+            border-radius: 24px;
+            padding: 2rem;
+            text-align: center;
+            background: #fafcff;
+            transition: all 0.2s;
+            cursor: pointer;
+        }
+        .dropzone.drag-over { border-color: #3b82f6; background: #eff6ff; }
+        .btn {
+            background: #1e293b;
+            color: white;
+            border: none;
+            padding: 0.7rem 1.8rem;
+            border-radius: 40px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: 0.2s;
+            margin-top: 1rem;
+        }
+        .btn-primary { background: #3b82f6; }
+        .btn-primary:hover { background: #2563eb; transform: translateY(-1px); }
+        .btn-success { background: #10b981; }
+        .btn-success:hover { background: #059669; }
+        .loader {
+            display: inline-block;
+            width: 24px;
+            height: 24px;
+            border: 3px solid #e2e8f0;
+            border-top-color: #3b82f6;
+            border-radius: 50%;
+            animation: spin 0.6s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .result-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+            gap: 1px;
+            background: #e2e8f0;
+            border-radius: 20px;
+            overflow: hidden;
+        }
+        .field {
+            background: white;
+            padding: 1rem 1.5rem;
+        }
+        .field-label {
+            font-size: 0.7rem;
+            text-transform: uppercase;
+            font-weight: 700;
+            color: #3b82f6;
+            letter-spacing: 0.05em;
+            margin-bottom: 0.3rem;
+        }
+        .field-value {
+            font-size: 0.95rem;
+            font-weight: 500;
+            color: #0f172a;
+            word-break: break-word;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 0.8rem;
+        }
+        .edit-field-btn, .copy-btn {
+            background: none;
+            border: none;
+            font-size: 0.9rem;
+            cursor: pointer;
+            color: #94a3b8;
+            padding: 4px 8px;
+            border-radius: 12px;
+        }
+        .edit-field-btn:hover, .copy-btn:hover { background: #f1f5f9; color: #3b82f6; }
+        .message {
+            background: #f1f5f9;
+            color: #334155;
+            padding: 1rem;
+            border-radius: 20px;
+            margin-top: 1rem;
+            border-left: 4px solid #3b82f6;
+        }
+        .success-badge {
+            background: #dcfce7;
+            color: #15803d;
+            border-radius: 30px;
+            padding: 0.2rem 0.8rem;
+            font-size: 0.7rem;
+            font-weight: 600;
+        }
+        .warning-badge {
+            background: #fef9c3;
+            color: #854d0e;
+            border-radius: 30px;
+            padding: 0.2rem 0.8rem;
+            font-size: 0.7rem;
+            font-weight: 600;
+        }
+        footer {
+            text-align: center;
+            margin-top: 2rem;
+            color: #5b6e8c;
+            font-size: 0.75rem;
+        }
+        .form-row {
+            margin-bottom: 1.2rem;
+        }
+        .form-row label {
+            display: block;
+            font-weight: 500;
+            margin-bottom: 0.3rem;
+            color: #1e293b;
+        }
+        .form-row input {
+            width: 100%;
+            padding: 0.7rem;
+            border: 1px solid #cbd5e1;
+            border-radius: 16px;
+            font-size: 0.95rem;
+            font-family: inherit;
+        }
+        .required-star { color: #ef4444; }
+        .type-badge {
+            display: inline-block;
+            background: #e0e7ff;
+            color: #3730a3;
+            border-radius: 40px;
+            padding: 0.2rem 0.8rem;
+            font-size: 0.75rem;
+            font-weight: 600;
+            margin-left: 0.75rem;
+        }
+        @media (max-width: 640px) { .card { padding: 1.5rem; } }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="card">
+        <h1>Извлечение данных из документа</h1>
+        <div class="dropzone" id="dropzone">
+            <p>Нажмите или перетащите PDF-файл</p>
+            <p style="font-size:0.8rem; margin-top:8px;">(Справка НПД / Выписка ЕГРИП / Выписка ЕГРЮЛ)</p>
+            <input type="file" id="fileInput" accept=".pdf" style="display:none">
+        </div>
+        <div style="display: flex; justify-content: center;">
+            <button class="btn btn-primary" id="selectBtn">Выбрать файл</button>
+        </div>
+    </div>
+
+    <div id="loaderArea" style="display:none; text-align:center; margin:1rem 0;">
+        <div class="loader"></div>
+        <p>Читаем PDF и анализируем...</p>
+    </div>
+
+    <div id="resultArea" style="display:none;">
+        <div class="card" style="padding:0;">
+            <div style="padding:1rem 2rem; border-bottom:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center;">
+                <strong>Распознанные данные (можно редактировать ✏️)</strong>
+                <span id="typeBadge" class="type-badge">—</span>
+                <span id="statusBadge" class="success-badge">готово</span>
+            </div>
+            <div class="result-grid" id="resultFields"></div>
+        </div>
+    </div>
+
+    <div id="contactFormArea" style="display:none;">
+        <div class="card">
+            <h2 style="margin-bottom: 1rem;">Дополнительные реквизиты для договора</h2>
+            <div id="dynamicFormFields"></div>
+            <div style="display: flex; justify-content: center; margin-top: 1.5rem;">
+                <button class="btn btn-success" id="generateBtn">Сгенерировать соглашение</button>
+            </div>
+        </div>
+    </div>
+    <footer>Всё работает локально. Файлы не передаются на сервер.</footer>
+</div>
+
+<script>
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
+    let extractedData = { type: null, data: {} };
+
+    function escapeHtml(str) {
+        if (!str) return '';
+        return str.replace(/[&<>]/g, m => m === '&' ? '&amp;' : (m === '<' ? '&lt;' : '&gt;'));
+    }
+    function cleanSpaces(str) {
+        return str ? str.replace(/\s+/g, ' ').trim() : '';
+    }
+    function normalizeText(text) {
+        let cleaned = text.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F\u2000-\u200F\u2028-\u202F]/g, ' ');
+        cleaned = cleaned.replace(/\s+/g, ' ');
+        return cleaned.trim();
+    }
+
+    function detectDocumentType(text) {
+        const lower = text.toLowerCase();
+        if (lower.includes('налог на профессиональный доход') || lower.includes('налогоплательщика налога на профессиональный доход')) return 'self_employed';
+        if (lower.includes('индивидуальный предприниматель') || lower.includes('огрнип')) return 'ip';
+        if (lower.includes('юридическое лицо') || (lower.includes('огрн') && lower.includes('полное наименование'))) return 'legal';
+        return null;
+    }
+
+    // ========== ПАРСЕР САМОЗАНЯТОГО ==========
+    function parseSelfEmployedData(raw) {
+        const full = normalizeText(raw);
+        const data = { fio: null, inn: null, passport_series: null, passport_number: null, certificate_number: null, registration_date: null };
+        
+        let fioMatch = full.match(/([А-ЯЁ]+\s+[А-ЯЁ]+\s+[А-ЯЁ]+)\s*\(Ф\.И\.О\.\s*налогоплательщика\)/i);
+        if (!fioMatch) fioMatch = full.match(/налогоплательщик\s+([А-ЯЁ]+\s+[А-ЯЁ]+\s+[А-ЯЁ]+)/i);
+        if (fioMatch) data.fio = cleanSpaces(fioMatch[1]);
+        
+        let innMatch = full.match(/\bИНН\s+(\d{12})\b/i);
+        if (!innMatch) innMatch = full.match(/ИНН\s*(\d{12})/i);
+        if (innMatch) data.inn = innMatch[1];
+        
+        let passMatch = full.match(/Серия и номер документа\s+(\d{4})\s+(\d{6})/i);
+        if (passMatch) { data.passport_series = passMatch[1]; data.passport_number = passMatch[2]; }
+        
+        let certMatch = full.match(/№\s*(\d{9,10})/i);
+        if (!certMatch) certMatch = full.match(/No\s*(\d{9,10})/i);
+        if (certMatch) data.certificate_number = certMatch[1];
+        
+        let idx = full.search(/Дата постановки на учет/i);
+        if (idx !== -1) {
+            let after = full.substring(idx);
+            let dMatch = after.match(/(\d{2}\.\d{2}\.\d{4})/);
+            if (dMatch) data.registration_date = dMatch[1];
+        }
+        if (!data.registration_date) {
+            let tableMatch = full.match(/\d+\s+(\d{2}\.\d{2}\.\d{4})\s+-/);
+            if (tableMatch) data.registration_date = tableMatch[1];
+        }
+        return data;
+    }
+
+    // ========== ПАРСЕР ИП ==========
+    function parseIPData(raw) {
+        const full = normalizeText(raw);
+        const data = { fio: null, inn: null, ogrnip: null, registration_date: null, email: null };
+        
+        let fioMatch = full.match(/Фамилия Имя Отчество\s+([А-ЯЁ]+\s+[А-ЯЁ]+\s+[А-ЯЁ]+)/i);
+        if (!fioMatch) fioMatch = full.match(/Фамилия, имя, отчество\s+([А-ЯЁ]+\s+[А-ЯЁ]+\s+[А-ЯЁ]+)/i);
+        if (fioMatch) data.fio = cleanSpaces(fioMatch[1]);
+        
+        let innMatch = full.match(/Идентификационный номер налогоплательщика\s*\(ИНН\)\s*(\d{12})/i);
+        if (!innMatch) innMatch = full.match(/\bИНН\s+(\d{12})\b/i);
+        if (innMatch) data.inn = innMatch[1];
+        
+        let ogrnMatch = full.match(/ОГРНИП\s+([\d\s]+)/i);
+        if (ogrnMatch) data.ogrnip = ogrnMatch[1].replace(/\s/g, '');
+        if (!data.ogrnip) {
+            let simple = full.match(/\b(\d{15})\b/);
+            if (simple) data.ogrnip = simple[1];
+        }
+        
+        let dateMatch = full.match(/Дата регистрации\s+(\d{2}\.\d{2}\.\d{4})/i);
+        if (dateMatch) data.registration_date = dateMatch[1];
+        
+        let emailMatch = full.match(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/);
+        if (emailMatch) data.email = emailMatch[0];
+        return data;
+    }
+
+    // ========== ПАРСЕР ЮРЛИЦА ==========
+    function parseLegalData(raw) {
+        const full = normalizeText(raw);
+        const data = { full_name: null, inn: null, kpp: null, ogrn: null, legal_address: null, director_fio: null, email: null };
+        
+        let fullMatch = full.match(/Полное наименование на русском языке\s+([А-ЯЁ\s\.,"“”«»]+?)(?=\s+\d{2}\.\d{2}\.\d{4}|\s+ГРН|\s*$)/i);
+        if (fullMatch) data.full_name = cleanSpaces(fullMatch[1]);
+        else {
+            let alt = full.match(/ОБЩЕСТВО С ОГРАНИЧЕННОЙ ОТВЕТСТВЕННОСТЬЮ\s*[«"“]([^»"”]+)[»"”]/i);
+            if (alt) data.full_name = `ОБЩЕСТВО С ОГРАНИЧЕННОЙ ОТВЕТСТВЕННОСТЬЮ "${cleanSpaces(alt[1])}"`;
+        }
+        
+        let innMatch = full.match(/ИНН юридического лица\s+(\d{10})/i);
+        if (!innMatch) innMatch = full.match(/\bИНН\s+(\d{10})\b/i);
+        if (innMatch) data.inn = innMatch[1];
+        
+        let kppMatch = full.match(/КПП юридического лица\s+(\d{9})/i);
+        if (kppMatch) data.kpp = kppMatch[1];
+        
+        let ogrnMatch = full.match(/ОГРН\s+([\d\s]+)/i);
+        if (ogrnMatch) data.ogrn = ogrnMatch[1].replace(/\s/g, '');
+        if (!data.ogrn) {
+            let simple = full.match(/\b(\d{13})\b/);
+            if (simple) data.ogrn = simple[1];
+        }
+        
+        // Адрес
+        let addrRaw = null;
+        let addrStart = full.search(/\d*\s*Адрес юридического лица/i);
+        if (addrStart === -1) addrStart = full.search(/\d*\s*Место нахождения юридического лица/i);
+        if (addrStart !== -1) {
+            let after = full.substring(addrStart);
+            let endMatch = after.match(/\s+\d+\s+ГРН|\s+\d{2}\.\d{2}\.\d{4}/);
+            if (endMatch) {
+                addrRaw = after.substring(0, endMatch.index);
+            } else {
+                addrRaw = after;
+            }
+        }
+        if (addrRaw) {
+            let addr = addrRaw;
+            addr = addr.replace(/^\d*\s*Адрес юридического лица\s*/i, '');
+            addr = addr.replace(/^\d*\s*Место нахождения юридического лица\s*/i, '');
+            addr = addr.replace(/Адрес юридического лица/gi, '');
+            addr = addr.replace(/Место нахождения юридического лица/gi, '');
+            addr = cleanSpaces(addr);
+            addr = addr.replace(/\s+\d+$/, '').replace(/,\s*,/g, ',').replace(/,\s*$/, '');
+            addr = addr.replace(/^\d+\s+/, '');
+            data.legal_address = addr;
+        }
+        
+        // Директор
+        let dirSection = full.match(/Сведения о лице, имеющем право без доверенности действовать от имени юридического лица(.*?)(?=Сведения об уставном капитале|Сведения об участниках|Сведения об учете|$)/i);
+        if (dirSection) {
+            let section = dirSection[1];
+            let dirMatch = section.match(/Фамилия Имя Отчество\s+([А-ЯЁ]+\s+[А-ЯЁ]+\s+[А-ЯЁ]+)/i);
+            if (dirMatch) data.director_fio = cleanSpaces(dirMatch[1]);
+        }
+        if (!data.director_fio) {
+            let alt = full.match(/(?:ГЕНЕРАЛЬНЫЙ\s+)?ДИРЕКТОР\s+([А-ЯЁ]+\s+[А-ЯЁ]+\s+[А-ЯЁ]+)/i);
+            if (alt) data.director_fio = cleanSpaces(alt[1]);
+        }
+        
+        // Email
+        let emailMatch = null;
+        let emailKeyMatch = full.match(/(?:E-mail|Адрес электронной почты)\s+([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})/i);
+        if (emailKeyMatch) {
+            emailMatch = emailKeyMatch[1];
+        } else {
+            let globalMatch = full.match(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/);
+            if (globalMatch) emailMatch = globalMatch[0];
+        }
+        if (emailMatch) data.email = emailMatch;
+        
+        return data;
+    }
+
+    async function extractTextFromPDF(file) {
+        const arrayBuffer = await file.arrayBuffer();
+        const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+        let fullText = '';
+        for (let i = 1; i <= pdf.numPages; i++) {
+            const page = await pdf.getPage(i);
+            const textContent = await page.getTextContent();
+            const pageText = textContent.items.map(item => item.str).join(' ');
+            fullText += pageText + '\n';
+        }
+        return fullText;
+    }
+
+    async function handleFile(file) {
+        if (!file || file.type !== 'application/pdf') { alert('Выберите PDF'); return; }
+        const loader = document.getElementById('loaderArea');
+        const resultArea = document.getElementById('resultArea');
+        const contactForm = document.getElementById('contactFormArea');
+        const resultFields = document.getElementById('resultFields');
+        const statusBadge = document.getElementById('statusBadge');
+        loader.style.display = 'block';
+        resultArea.style.display = 'none';
+        contactForm.style.display = 'none';
+        try {
+            const raw = await extractTextFromPDF(file);
+            if (!raw.trim()) throw new Error('Не удалось извлечь текст');
+            const type = detectDocumentType(raw);
+            if (!type) throw new Error('Не удалось определить тип документа');
+            let parsed = {};
+            if (type === 'self_employed') parsed = parseSelfEmployedData(raw);
+            else if (type === 'ip') parsed = parseIPData(raw);
+            else if (type === 'legal') parsed = parseLegalData(raw);
+            extractedData = { type, data: parsed };
+            displayResults(type, parsed);
+        } catch (err) {
+            console.error(err);
+            resultArea.style.display = 'block';
+            resultFields.innerHTML = `<div class="message">⚠️ Ошибка: ${escapeHtml(err.message)}</div>`;
+            statusBadge.innerText = 'ошибка';
+            statusBadge.className = 'warning-badge';
+            contactForm.style.display = 'none';
+        } finally {
+            loader.style.display = 'none';
+        }
+    }
+
+    function getInitials(fullName) {
+        if (!fullName) return 'ФИО не указано';
+        const parts = fullName.trim().split(/\s+/);
+        if (parts.length === 1) return parts[0];
+        const lastName = parts[0];
+        const first = parts[1] ? parts[1].charAt(0).toUpperCase() + '.' : '';
+        const second = parts[2] ? parts[2].charAt(0).toUpperCase() + '.' : '';
+        return second ? `${lastName} ${first}${second}` : `${lastName} ${first}`;
+    }
+
+    function displayResults(type, data) {
+        const typeBadge = document.getElementById('typeBadge');
+        const resultFields = document.getElementById('resultFields');
+        const statusBadge = document.getElementById('statusBadge');
+        const typeNames = { self_employed: 'Самозанятый', ip: 'ИП', legal: 'Юридическое лицо' };
+        typeBadge.innerText = typeNames[type] || type;
+        resultFields.innerHTML = '';
+        let fieldsConfig = [];
+        if (type === 'self_employed') {
+            fieldsConfig = [
+                { label: 'ФИО', key: 'fio', icon: '👤', editable: true },
+                { label: 'ИНН', key: 'inn', icon: '🆔', editable: true },
+                { label: 'Серия паспорта', key: 'passport_series', icon: '📇', editable: true },
+                { label: 'Номер паспорта', key: 'passport_number', icon: '📇', editable: true },
+                { label: 'Рег. номер НПД', key: 'certificate_number', icon: '📄', editable: true },
+                { label: 'Дата регистрации', key: 'registration_date', icon: '📅', editable: true }
+            ];
+        } else if (type === 'ip') {
+            fieldsConfig = [
+                { label: 'ФИО', key: 'fio', icon: '👤', editable: true },
+                { label: 'ИНН', key: 'inn', icon: '🆔', editable: true },
+                { label: 'ОГРНИП', key: 'ogrnip', icon: '🔢', editable: true },
+                { label: 'Дата регистрации', key: 'registration_date', icon: '📅', editable: true },
+                { label: 'Email', key: 'email', icon: '✉️', editable: true }
+            ];
+        } else if (type === 'legal') {
+            fieldsConfig = [
+                { label: 'Полное наименование', key: 'full_name', icon: '🏢', editable: true },
+                { label: 'ИНН', key: 'inn', icon: '🆔', editable: true },
+                { label: 'КПП', key: 'kpp', icon: '🔑', editable: true },
+                { label: 'ОГРН', key: 'ogrn', icon: '🔢', editable: true },
+                { label: 'Юридический адрес', key: 'legal_address', icon: '📍', editable: true },
+                { label: 'Генеральный директор', key: 'director_fio', icon: '👔', editable: true },
+                { label: 'Email', key: 'email', icon: '✉️', editable: true }
+            ];
+        }
+        let anyData = false;
+        for (let f of fieldsConfig) {
+            const val = data[f.key];
+            if (val) anyData = true;
+            const displayVal = val ? escapeHtml(val) : '<span style="color:#94a3b8;">— не найдено</span>';
+            const fieldDiv = document.createElement('div');
+            fieldDiv.className = 'field';
+            fieldDiv.setAttribute('data-key', f.key);
+            fieldDiv.innerHTML = `
+                <div class="field-label">${f.icon} ${f.label}</div>
+                <div class="field-value" id="value-${f.key}">
+                    <span>${displayVal}</span>
+                    <div style="display:flex; gap:4px;">
+                        ${f.editable ? `<button class="edit-field-btn" data-key="${f.key}" title="Редактировать">✏️</button>` : ''}
+                        ${val ? `<button class="copy-btn" data-copy="${escapeHtml(val).replace(/"/g, '&quot;')}">📋</button>` : ''}
+                    </div>
+                </div>
+            `;
+            resultFields.appendChild(fieldDiv);
+        }
+        if (!anyData) {
+            const warn = document.createElement('div');
+            warn.className = 'message';
+            warn.style.gridColumn = '1 / -1';
+            warn.innerText = '⚠️ Не удалось распознать данные. Введите вручную.';
+            resultFields.appendChild(warn);
+            statusBadge.innerText = 'не найдено';
+            statusBadge.className = 'warning-badge';
+        } else {
+            statusBadge.innerText = 'готово';
+            statusBadge.className = 'success-badge';
+        }
+        attachCopyButtons();
+        attachEditButtons();
+        document.getElementById('resultArea').style.display = 'block';
+        buildDynamicForm(type, data);
+        document.getElementById('contactFormArea').style.display = 'block';
+    }
+
+    function attachCopyButtons() {
+        document.querySelectorAll('.copy-btn').forEach(btn => {
+            btn.removeEventListener('click', copyHandler);
+            btn.addEventListener('click', copyHandler);
+        });
+        function copyHandler(e) {
+            const txt = e.currentTarget.getAttribute('data-copy');
+            if (txt) {
+                navigator.clipboard.writeText(txt);
+                e.currentTarget.innerHTML = '✅';
+                setTimeout(() => { e.currentTarget.innerHTML = '📋'; }, 1200);
+            }
+        }
+    }
+
+    function attachEditButtons() {
+        document.querySelectorAll('.edit-field-btn').forEach(btn => {
+            btn.removeEventListener('click', editHandler);
+            btn.addEventListener('click', editHandler);
+        });
+        function editHandler(e) {
+            const key = e.currentTarget.getAttribute('data-key');
+            const currentVal = extractedData.data[key] || '';
+            const container = document.getElementById(`value-${key}`);
+            const originalHtml = container.innerHTML;
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.value = currentVal;
+            input.style.flex = '1';
+            input.style.padding = '4px 8px';
+            input.style.borderRadius = '12px';
+            input.style.border = '1px solid #cbd5e1';
+            const saveBtn = document.createElement('button');
+            saveBtn.textContent = '✓';
+            saveBtn.style.marginLeft = '8px';
+            saveBtn.style.padding = '4px 8px';
+            saveBtn.style.borderRadius = '12px';
+            saveBtn.style.border = 'none';
+            saveBtn.style.cursor = 'pointer';
+            saveBtn.style.background = '#10b981';
+            saveBtn.style.color = 'white';
+            const cancelBtn = document.createElement('button');
+            cancelBtn.textContent = '✗';
+            cancelBtn.style.marginLeft = '4px';
+            cancelBtn.style.padding = '4px 8px';
+            cancelBtn.style.borderRadius = '12px';
+            cancelBtn.style.border = 'none';
+            cancelBtn.style.cursor = 'pointer';
+            cancelBtn.style.background = '#ef4444';
+            cancelBtn.style.color = 'white';
+            const wrapper = document.createElement('div');
+            wrapper.style.display = 'flex';
+            wrapper.style.alignItems = 'center';
+            wrapper.style.width = '100%';
+            wrapper.appendChild(input);
+            wrapper.appendChild(saveBtn);
+            wrapper.appendChild(cancelBtn);
+            container.innerHTML = '';
+            container.appendChild(wrapper);
+            const saveHandler = () => {
+                const newVal = input.value.trim();
+                extractedData.data[key] = newVal;
+                const displayNew = newVal ? escapeHtml(newVal) : '<span style="color:#94a3b8;">— не найдено</span>';
+                container.innerHTML = `
+                    <span>${displayNew}</span>
+                    <div style="display:flex; gap:4px;">
+                        <button class="edit-field-btn" data-key="${key}" title="Редактировать">✏️</button>
+                        ${newVal ? `<button class="copy-btn" data-copy="${escapeHtml(newVal).replace(/"/g, '&quot;')}">📋</button>` : ''}
+                    </div>
+                `;
+                attachEditButtons();
+                attachCopyButtons();
+            };
+            saveBtn.addEventListener('click', saveHandler);
+            cancelBtn.addEventListener('click', () => {
+                container.innerHTML = originalHtml;
+                attachEditButtons();
+                attachCopyButtons();
+            });
+        }
+    }
+
+    function buildDynamicForm(type, extracted) {
+        const container = document.getElementById('dynamicFormFields');
+        container.innerHTML = '';
+        if (type === 'self_employed') {
+            container.innerHTML = `
+                <div class="form-row"><label>Телефон <span class="required-star">*</span></label><input type="tel" id="phoneInput" required></div>
+                <div class="form-row"><label>Email (необязательно)</label><input type="email" id="emailInput"></div>
+                <div class="form-row"><label>Адрес регистрации <span class="required-star">*</span></label><input type="text" id="addressInput" required></div>
+                <div class="form-row"><label>Р/с или номер карты <span class="required-star">*</span></label><input type="text" id="accountInput" required></div>
+                <div class="form-row"><label>Банк-получатель <span class="required-star">*</span></label><input type="text" id="bankInput" required></div>
+            `;
+        } else if (type === 'ip') {
+            container.innerHTML = `
+                <div class="form-row"><label>Телефон <span class="required-star">*</span></label><input type="tel" id="phoneInput" required></div>
+                <div class="form-row"><label>Email (необязательно)</label><input type="email" id="emailInput" value="${escapeHtml(extracted.email || '')}"></div>
+                <div class="form-row"><label>Адрес регистрации <span class="required-star">*</span></label><input type="text" id="addressInput" required></div>
+                <div class="form-row"><label>Р/с или номер карты <span class="required-star">*</span></label><input type="text" id="accountInput" required></div>
+                <div class="form-row"><label>Банк-получатель <span class="required-star">*</span></label><input type="text" id="bankInput" required></div>
+            `;
+        } else if (type === 'legal') {
+            container.innerHTML = `
+                <div class="form-row"><label>Телефон <span class="required-star">*</span></label><input type="tel" id="phoneInput" required></div>
+                <div class="form-row"><label>Email (необязательно)</label><input type="email" id="emailInput" value="${escapeHtml(extracted.email || '')}"></div>
+                <div class="form-row"><label>Юридический адрес <span class="required-star">*</span></label><input type="text" id="addressInput" value="${escapeHtml(extracted.legal_address || '')}" required></div>
+                <div class="form-row"><label>Расчётный счёт <span class="required-star">*</span></label><input type="text" id="accountInput" required></div>
+                <div class="form-row"><label>Банк-получатель <span class="required-star">*</span></label><input type="text" id="bankInput" required></div>
+            `;
+        }
+    }
+
+    function generateAgreement() {
+        const type = extractedData.type;
+        const data = extractedData.data;
+        const phone = document.getElementById('phoneInput')?.value.trim();
+        if (!phone) { alert('Укажите телефон'); return; }
+        const address = document.getElementById('addressInput')?.value.trim();
+        if (!address) { alert('Укажите адрес'); return; }
+        const account = document.getElementById('accountInput')?.value.trim();
+        if (!account) { alert('Укажите счёт/карту'); return; }
+        const bank = document.getElementById('bankInput')?.value.trim();
+        if (!bank) { alert('Укажите банк'); return; }
+        let email = document.getElementById('emailInput')?.value.trim() || 'не указан';
+        const emptyDay = '___', emptyMonth = '___________', emptyYear = '___';
+        let preamble = '', contractorBlock = '';
+        const safePhone = escapeHtml(phone);
+        const safeAddress = escapeHtml(address);
+        const safeAccount = escapeHtml(account);
+        const safeBank = escapeHtml(bank);
+        const safeEmail = escapeHtml(email);
+        
+        if (type === 'self_employed') {
+            const fio = data.fio || 'ФИО не найдено';
+            const safeFio = escapeHtml(fio);
+            const initials = escapeHtml(getInitials(fio));
+            const passportFull = (data.passport_series && data.passport_number) ? `${escapeHtml(data.passport_series)} ${escapeHtml(data.passport_number)}` : 'не указаны';
+            const inn = data.inn ? escapeHtml(data.inn) : 'не указан';
+            const regNumber = data.certificate_number ? escapeHtml(data.certificate_number) : 'не указан';
+            const regDate = data.registration_date ? escapeHtml(data.registration_date) : 'не указана';
+            preamble = `Общество с ограниченной ответственностью «НПК ЭДТЕХ СОЛЮШНС» (далее — «Заказчик»), в лице Генерального директора Никитиной Ольги Александровны, действующей на основании Устава, с одной стороны, и\nФизическое лицо, зарегистрированное в качестве налогоплательщика, применяющего специальный налоговый режим «Налог на профессиональный доход» (самозанятый), <strong>${safeFio}</strong>, именуемый в дальнейшем «Подрядчик», с другой стороны, совместно именуемые «Стороны», заключили настоящее соглашение о нижеследующем:`;
+            contractorBlock = `<div class="company-header"><strong>ПОДРЯДЧИК:</strong><br>Физическое лицо, плательщик НПД (самозанятый) ${safeFio}</div><div class="normal-text">Паспорт: ${passportFull}<br>Адрес регистрации: ${safeAddress}<br>ИНН ${inn}<br>Регистрационный номер плательщика НПД / Дата регистрации: ${regNumber} / ${regDate}<br>Р/с (или номер банковской карты): ${safeAccount}<br>Банк-получатель: ${safeBank}<br>Контактный e-mail: ${safeEmail}<br>Контактный телефон: ${safePhone}<br><br>__________________ / ${initials}/<br>«${emptyDay}» ${emptyMonth} ${emptyYear} г.</div>`;
+        } else if (type === 'ip') {
+            const fio = data.fio || 'ФИО не найдено';
+            const safeFio = escapeHtml(fio);
+            const initials = escapeHtml(getInitials(fio));
+            const inn = data.inn ? escapeHtml(data.inn) : 'не указан';
+            const ogrnip = data.ogrnip ? escapeHtml(data.ogrnip) : 'не указан';
+            preamble = `Общество с ограниченной ответственностью «НПК ЭДТЕХ СОЛЮШНС» (далее — «Заказчик»), в лице Генерального директора Никитиной Ольги Александровны, действующей на основании Устава, с одной стороны, и\nИндивидуальный предприниматель <strong>${safeFio}</strong>, действующий на основании свидетельства о государственной регистрации (ОГРНИП № ${ogrnip}), именуемый в дальнейшем «Подрядчик», с другой стороны, совместно именуемые «Стороны», заключили настоящее соглашение о нижеследующем:`;
+            contractorBlock = `<div class="company-header"><strong>ПОДРЯДЧИК:</strong><br>Индивидуальный предприниматель ${safeFio}</div><div class="normal-text">Адрес регистрации: ${safeAddress}<br>ИНН ${inn}<br>ОГРНИП ${ogrnip}<br>Р/с ${safeAccount}<br>Банк ${safeBank}<br>Контактный e-mail: ${safeEmail}<br>Контактный телефон: ${safePhone}<br><br>Индивидуальный предприниматель __________________ / ${initials}/<br>«${emptyDay}» ${emptyMonth} ${emptyYear} г.</div>`;
+        } else if (type === 'legal') {
+            const fullName = data.full_name || 'Наименование не указано';
+            const directorFio = data.director_fio || 'Руководитель не указан';
+            const safeFullName = escapeHtml(fullName);
+            const safeDirectorFio = escapeHtml(directorFio);
+            const inn = data.inn ? escapeHtml(data.inn) : 'не указан';
+            const kpp = data.kpp ? escapeHtml(data.kpp) : 'не указан';
+            const ogrn = data.ogrn ? escapeHtml(data.ogrn) : 'не указан';
+            preamble = `Общество с ограниченной ответственностью «НПК ЭДТЕХ СОЛЮШНС» (далее — «Заказчик»), в лице Генерального директора Никитиной Ольги Александровны, действующей на основании Устава, с одной стороны, и\n<strong>${safeFullName}</strong> (далее – «Подрядчик»), в лице Генерального директора ${safeDirectorFio}, действующего на основании Устава, именуемый в дальнейшем «Подрядчик», с другой стороны, совместно именуемые «Стороны», заключили настоящее соглашение о нижеследующем:`;
+            contractorBlock = `<div class="company-header"><strong>ПОДРЯДЧИК:</strong><br>${safeFullName}</div><div class="normal-text">Юридический адрес: ${safeAddress}<br>ИНН/КПП ${inn} / ${kpp}<br>ОГРН ${ogrn}<br>Р/с ${safeAccount}<br>Банк ${safeBank}<br>Контактный e-mail: ${safeEmail}<br>Контактный телефон: ${safePhone}<br><br>Генеральный директор: __________________ / ${safeDirectorFio}/<br>«${emptyDay}» ${emptyMonth} ${emptyYear} г.</div>`;
+        }
+
+        // ИСПРАВЛЕННЫЙ ШАБЛОН: отдельная таблица для даты, преамбула вне таблицы
+        const agreementHtml = `<!DOCTYPE html>
+<html>
+<head><meta charset="UTF-8"><title>Соглашение о присоединении</title>
+<style>
+    * { font-size: 12pt !important; }
+    body { font-family: 'Times New Roman', Times, serif; margin: 0; padding: 0.5cm; line-height: 1.2; }
+    h1, h2, h3, h4, p, div, span, td, th, strong, em { font-size: 12pt !important; margin: 0 0 0.2em 0; }
+    h2, h3 { text-align: center; }
+    h3 { margin-top: 18pt !important; }
+    p { text-align: justify; margin: 0 0 0.2em 0; }
+    .company-header { font-weight: bold; text-align: center; margin: 0 0 0.3em 0; }
+    .normal-text { font-weight: normal; text-align: left; margin: 0; }
+    table { width: 100%; border-collapse: collapse; border: none; }
+    td, th { border: none; padding: 8px; vertical-align: top; width: 50%; }
+    .city-date-table td { border: none; padding: 0; }
+    .first-company-p { margin-top: 18pt !important; }
+    .table-wrapper { margin: 12pt 0; }
+    .city-table-wrapper { margin: 18pt 0 12pt 0; }
+</style>
+</head>
+<body>
+<h2>СОГЛАШЕНИЕ О ПРИСОЕДИНЕНИИ</h2>
+<h2>к договору-оферте на выполнение подрядных работ № ___</h2>
+<div class="city-table-wrapper">
+    <table class="city-date-table">
+        <tr>
+            <td style="text-align: left;">г. Калуга</td>
+            <td style="text-align: right;">«${emptyDay}» ${emptyMonth} ${emptyYear} г.</td>
+        </tr>
+    </table>
+</div>
+<p class="first-company-p">${preamble}</p>
+<h3>1. ПРЕДМЕТ И ОСНОВАНИЕ</h3>
+<p>1.1. Настоящее Соглашение является акцептом публичной оферты (договора) Заказчика, размещенной в сети Интернет по адресу: <em>https://adts.su/contract_agreement/</em> в редакции от 01 января 2026 года (далее — «Договор»).</p>
+<p>1.2. Подрядчик настоящим подтверждает, что он полностью ознакомлен, понял и безоговорочно принимает все условия указанного Договора, который в полном объеме, включая все приложения, является неотъемлемой частью настоящего Соглашения.</p>
+<h3>2. СУЩЕСТВЕННЫЕ УСЛОВИЯ КОНКРЕТНОГО ПОРУЧЕНИЯ</h3>
+<p>Настоящим Стороны конкретизируют следующие существенные условия в рамках принятого Договора:</p>
+<p>2.1. Предмет работ: Монтаж и пусконаладка технического оборудования.</p>
+<p>В стоимость Работ могут включаться, помимо прочего, расходы на транспорт, обследование объекта и иные необходимые затраты, непосредственно связанные с исполнением настоящего Соглашения. Конкретный перечень, объем и стоимость Работ подлежат согласованию Сторонами в процессе их выполнения с оформлением соответствующих Универсальных передаточных документов (УПД).</p>
+<p>2.2. Место выполнения работ (адрес объекта): Российская Федерация</p>
+<p>2.3. Начальный срок выполнения работ: 01 января 2026 г.</p>
+<p>2.4. Конечный срок выполнения работ: 31 декабря 2026 года. Указанный срок может быть продлен согласно пункту 10.2 Договора (публичной оферты).</p>
+<p>2.5. Стоимость работ определяется на основании согласованных Сторонами Универсальных передаточных документов (УПД), которые оформляются по мере выполнения этапов работ и являются неотъемлемой частью настоящего Соглашения.</p>
+<h3>3. ОБЩИЕ ПОЛОЖЕНИЯ</h3>
+<p>3.1. Настоящее Соглашение вступает в силу с даты его подписания обеими Сторонами и действует до полного исполнения Сторонами всех обязательств, включая гарантийные.</p>
+<p>3.2. Все споры, вытекающие из отношений Сторон, регулируются условиями Договора и законодательством Российской Федерации. Подсудность споров определена Договором.</p>
+<p>3.3. Настоящее Соглашение составлено в двух экземплярах, имеющих одинаковую юридическую силу, по одному для каждой из Сторон.</p>
+<p>3.4. Реквизиты, не указанные в настоящем Соглашении, а также все иные права, обязанности и ответственность Сторон определяются условиями Договора.</p>
+<h3>4. АДРЕСА, РЕКВИЗИТЫ И ПОДПИСИ СТОРОН</h3>
+<div class="table-wrapper">
+    <table>
+        <tr>
+            <td width="50%" style="border: none;">
+                <div class="company-header"><strong>ЗАКАЗЧИК:</strong><br>ООО "НПК ЭДТЕХ СОЛЮШНС"</div>
+                <div class="normal-text">
+                    Юридический адрес: 248018, Калужская область, г. Калуга, Грабцевское шоссе, зд. 4Б<br>
+                    Почтовый адрес: 248018, Калужская область, г. Калуга, Грабцевское шоссе, зд. 4Б<br>
+                    ИНН/КПП 4027147304 / 402701001<br>
+                    ОГРН: 1214000007660<br>
+                    Р/с 40702810222240010941<br>
+                    К/с 30101810100000000612<br>
+                    БИК 042908612<br>
+                    КАЛУЖСКОЕ ОТДЕЛЕНИЕ N8608 ПАО СБЕРБАНК<br>
+                    E-mail: order@adts.su, help@adts.su<br>
+                    Тел.: 8 953 316 06 17; 8 977 379 39 49<br>
+                    Генеральный директор: __________________ / Никитина О.А.
+                </div>
+            </td>
+            <td width="50%" style="border: none;">
+                ${contractorBlock}
+            </td>
+        </tr>
+    </table>
+</div>
+</body>
+</html>`;
+        const blob = new Blob([agreementHtml], { type: 'application/msword' });
+        const link = document.createElement('a');
+        const url = URL.createObjectURL(blob);
+        link.href = url;
+        let filename = 'Соглашение';
+        if (type === 'self_employed' && extractedData.data.fio) filename = `Соглашение_СЗ_${extractedData.data.fio.replace(/\s/g, '_')}`;
+        else if (type === 'ip' && extractedData.data.fio) filename = `Соглашение_ИП_${extractedData.data.fio.replace(/\s/g, '_')}`;
+        else if (type === 'legal' && extractedData.data.full_name) filename = `Соглашение_ЮЛ_${extractedData.data.full_name.replace(/\s/g, '_').substring(0, 50)}`;
+        link.download = `${filename}.doc`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+    }
+
+    const dropzone = document.getElementById('dropzone');
+    const fileInput = document.getElementById('fileInput');
+    const selectBtn = document.getElementById('selectBtn');
+    const generateBtn = document.getElementById('generateBtn');
+    dropzone.addEventListener('click', () => fileInput.click());
+    selectBtn.addEventListener('click', () => fileInput.click());
+    dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('drag-over'); });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('drag-over'));
+    dropzone.addEventListener('drop', e => { e.preventDefault(); dropzone.classList.remove('drag-over'); if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]); });
+    fileInput.addEventListener('change', () => { if (fileInput.files.length) handleFile(fileInput.files[0]); });
+    generateBtn.addEventListener('click', generateAgreement);
+</script>
+</body>
+</html>
